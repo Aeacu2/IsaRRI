@@ -1,6 +1,6 @@
 # SMT-Bench: what IsaRRI's caller-allocated outputs are worth (2026-09-27)
 
-Thesis: Ch. 7, "Output handling"; App. D, "Output allocation on SMT-Bench".
+Thesis: App. D, "Output handling" and "Output allocation on SMT-Bench".
 
 Question: the competitors allocate their result objects inside their timed calls; IsaRRI writes
 into caller-supplied arrays that the campaign harness allocates and initialises before the clock

@@ -24,6 +24,7 @@
 #include <gmp.h>
 
 #include "isarri_contract.h"
+#include "../sturm/coeff_input.h"
 
 #define AS_ISARRI(z) ((gmp_mpz_struct *)(z))
 
@@ -36,10 +37,11 @@ static double now_ms(void) {
 static char *read_all(const char *path) {
   FILE *f = fopen(path, "rb");
   if (!f) { perror(path); exit(2); }
-  fseek(f, 0, SEEK_END);
+  if (fseek(f, 0, SEEK_END)) input_error("cannot seek input");
   long n = ftell(f);
+  if (n < 0 || (uintmax_t)n >= SIZE_MAX) input_error("input is too large");
   rewind(f);
-  char *s = malloc((size_t)n + 1);
+  char *s = input_alloc((size_t)n + 1, 1);
   if (fread(s, 1, (size_t)n, f) != (size_t)n) { perror(path); exit(2); }
   s[n] = 0;
   fclose(f);
@@ -48,21 +50,21 @@ static char *read_all(const char *path) {
 
 int main(int argc, char **argv) {
   if (argc < 2) { fprintf(stderr, "usage: %s <coefficient file> [runs] [--windows]\n", argv[0]); return 2; }
-  int runs = (argc > 2 && argv[2][0] != '-') ? atoi(argv[2]) : 1;
-  int show = (argc > 2 && strcmp(argv[argc - 1], "--windows") == 0);
-  if (runs < 1) runs = 1;
-
-  char *text = read_all(argv[1]);
-  int64_t len = 1;
-  for (char *p = text; *p; ++p) len += (*p == ',');
-  mpz_t *c = malloc(sizeof(mpz_t) * (size_t)len);
-  gmp_mpz_struct **cp = malloc(sizeof(*cp) * (size_t)len);
-  char *tok = strtok(text, ",\n\r ");
-  for (int64_t i = 0; i < len; ++i, tok = strtok(NULL, ",\n\r ")) {
-    if (!tok || mpz_init_set_str(c[i], tok, 10) != 0) { fprintf(stderr, "bad coefficient %lld\n", (long long)i); return 2; }
-    cp[i] = AS_ISARRI(c[i]);
+  int runs = 1, show = 0, have_runs = 0;
+  for (int a = 2; a < argc; ++a) {
+    if (!strcmp(argv[a], "--windows") && !show) show = 1;
+    else if (!have_runs) {
+      long n = parse_positive(argv[a], "runs must be a positive integer");
+      if (n > INT_MAX) input_error("too many runs");
+      runs = (int)n; have_runs = 1;
+    } else input_error("unexpected argument");
   }
-
+  char *text = read_all(argv[1]);
+  mpz_t *c = NULL;
+  int64_t len = parse_coeffs(text, &c);
+  gmp_mpz_struct **cp = input_alloc((size_t)len, sizeof(*cp));
+  for (int64_t i = 0; i < len; ++i) cp[i] = AS_ISARRI(c[i]);
+  free(text);
   const int64_t cap = len;
   double best = -1;
   int64_t pos = -1, neg = -1, xs0 = -1, ok = -1;
@@ -73,11 +75,11 @@ int main(int argc, char **argv) {
       for (int64_t i = 0; i < cap; ++i) mpz_clears(pl[i], pr[i], nl[i], nr[i], NULL);
       free(pl); free(pr); free(nl); free(nr); free(pk); free(nk);
     }
-    pl = malloc(sizeof(mpz_t) * cap); pr = malloc(sizeof(mpz_t) * cap);
-    nl = malloc(sizeof(mpz_t) * cap); nr = malloc(sizeof(mpz_t) * cap);
-    pk = malloc(sizeof(int64_t) * cap); nk = malloc(sizeof(int64_t) * cap);
-    gmp_mpz_struct **plp = malloc(sizeof(void *) * cap), **prp = malloc(sizeof(void *) * cap),
-                   **nlp = malloc(sizeof(void *) * cap), **nrp = malloc(sizeof(void *) * cap);
+    pl = input_alloc((size_t)cap, sizeof(mpz_t)); pr = input_alloc((size_t)cap, sizeof(mpz_t));
+    nl = input_alloc((size_t)cap, sizeof(mpz_t)); nr = input_alloc((size_t)cap, sizeof(mpz_t));
+    pk = input_alloc((size_t)cap, sizeof(int64_t)); nk = input_alloc((size_t)cap, sizeof(int64_t));
+    gmp_mpz_struct **plp = input_alloc((size_t)cap, sizeof(void *)), **prp = input_alloc((size_t)cap, sizeof(void *)),
+                   **nlp = input_alloc((size_t)cap, sizeof(void *)), **nrp = input_alloc((size_t)cap, sizeof(void *));
     for (int64_t i = 0; i < cap; ++i) {
       mpz_inits(pl[i], pr[i], nl[i], nr[i], NULL);
       plp[i] = AS_ISARRI(pl[i]); prp[i] = AS_ISARRI(pr[i]);
@@ -98,5 +100,8 @@ int main(int argc, char **argv) {
     for (int64_t i = 0; i < neg; ++i) gmp_printf("- %Zd %Zd %lld\n", nl[i], nr[i], (long long)nk[i]);
     if (xs0 == 1) printf("0\n");
   }
+  for (int64_t i = 0; i < cap; ++i) mpz_clears(pl[i], pr[i], nl[i], nr[i], NULL);
+  for (int64_t i = 0; i < len; ++i) mpz_clear(c[i]);
+  free(c); free(cp); free(pl); free(pr); free(nl); free(nr); free(pk); free(nk);
   return 0;
 }

@@ -108,7 +108,7 @@ int isarri_isolate(const mpz_t *coeffs, size_t len, isarri_roots *out) {
       ++j;
     }
     for (size_t i = 0; i < n; ++i) reduce(&w[i]);
-    qsort(w, n, sizeof *w, cmp_window);
+    if (n > 1) qsort(w, n, sizeof *w, cmp_window);
     out->n = n;
     out->w = w;
   }

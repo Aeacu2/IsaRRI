@@ -1,0 +1,7 @@
+case	count	detail	secs
+Bernoulli_391	95	e=128: 95 real, 296 non-real discs (approx pari; MPSolve hung >2 h)	18.0
+randomDense_256_8192_2	6	e=512: 6 real, 250 non-real discs (approx mpsolve)	22
+randomDense_256_16384_5	10	e=128: 10 real, 246 non-real discs (approx mpsolve)	0
+randomDense_256_32768_9	8	e=1024: 8 real, 248 non-real discs (approx mpsolve)	148
+randomDense_391_8192_5	11	e=256: 11 real, 380 non-real discs (approx mpsolve)	3
+randomDense_391_8192_8	7	e=256: 7 real, 384 non-real discs (approx mpsolve)	2

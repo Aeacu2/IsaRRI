@@ -11,6 +11,7 @@
 \\ sequence, 5-8x faster (checked equal sign/degree structure on chrma342 and umand511).
 install("RgX_pseudorem", "GG", "pseudorem");
 sturmseq(P) = {
+  if (poldegree(P) == 0 && P != 0, return([P]));
   my(S = List([P, P']), A, B, r, dd);
   while (poldegree(S[#S]) > 0,
     A = S[#S-1]; B = S[#S]; dd = poldegree(A) - poldegree(B);
@@ -35,7 +36,8 @@ openc(S, P, a, b) = if (a >= b, 0, Vat(S, a) - Vat(S, b) - (subst(P, 'x, b) == 0
 \\ CURKEY to a key for the current polynomial (the drivers pass the sha256 of its coefficient text), red()
 \\ writes [k, d, Q, S] to STURM_CACHE/CURKEY.gpbin as soon as S is built, BEFORE any root is counted, and later
 \\ runs read it back. A cached entry is used only if its k, d and Q equal those recomputed from P (cheap) and
-\\ its first two members are Q and Q', so a wrong key or a stale file costs a recompute, never a wrong count.
+\\ its first two members are Q and Q'. Later terms are trusted local intermediate state: this is not
+\\ a validation of the entire recurrence. Leave the cache disabled for independent checking.
 \\ Written to a temporary name and renamed, so a kill mid-write leaves no partial entry. Entries larger than
 \\ STURM_CACHE_MAX bytes are not written. STURM_CACHE = "" (the default) disables the cache.
 STURM_CACHE = "";
@@ -52,7 +54,8 @@ red(P) = {
   f = Str(STURM_CACHE, "/", CURKEY, ".gpbin");
   D = iferr(read(f), E, 0);
   if (type(D) == "t_VEC" && #D == 4 && D[1] == k && D[2] == d && D[3] == Q
-      && type(D[4]) == "t_VEC" && #D[4] >= 2 && D[4][1] == Q && D[4][2] == Q',
+      && type(D[4]) == "t_VEC" && #D[4] >= 1 && D[4][1] == Q
+      && if (poldegree(Q) == 0, #D[4] == 1, #D[4] >= 2 && D[4][2] == Q'),
     STURM_CACHE_HITS++; return(D));
   D = [k, d, Q, sturmseq(Q)];
   if (sizebyte(D) <= STURM_CACHE_MAX,

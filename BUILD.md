@@ -23,7 +23,7 @@ The session chain is `IsaRRI_Spec → IsaRRI_LLVM → IsaRRI_Refine → IsaRRI`,
 sessions took 1–3, 12–23, 8–14 and 2–3 minutes (elapsed, 5 threads), not counting the HOL and
 AFP sessions they build on. Building the `IsaRRI` session writes `export/isarri.ll` and
 `export/isarri.h` and runs the trust audit
-(`thys/proofs/Isarri/Isarri_Audit.thy`); the build fails if any fact proved in the supplement
+(`thys/proofs/Isarri/Isarri_Audit.thy`); the build fails if any audited globally registered fact originating in an `IsaRRI`-named theory
 depends on an oracle (apart from one Quickcheck generator equation that no other fact uses; see the
 README), or if the theory has an axiom that is neither a definition, a type-class or `typedef` fact,
 nor one of Pure's and HOL's own.
@@ -54,3 +54,10 @@ make -C wrapper test GMP=$(brew --prefix gmp)
 `wrapper/isarri_simple.{h,c}` is an unverified layer over the verified function (see its header).
 The test checks known roots of five polynomials covering the three paths, the input checks, and
 800 concurrent calls from eight threads against a single-threaded reference.
+
+The commands above use Homebrew to find GMP on macOS. Without Homebrew, pass GMP's installation
+prefix explicitly, for example `make -C example GMP=/usr` when headers and libraries are installed
+under `/usr/include` and `/usr/lib`. The Makefiles default to `/opt/homebrew`; change `GMP` for other
+layouts. The published LLVM target triple can differ from the host; the tested clang accepts the
+host-target override. The example Makefiles suppress compiler warnings, so source audits should
+compile the C files separately with warnings enabled.

@@ -7,7 +7,8 @@
   python3 bench/score.py spread          run-to-run spread on MPSolve-Bench and AND-Bench
   python3 bench/score.py --counts-only   score by root counts alone (no interval rule)
 
-The rows are those of the thesis's campaign (18-19 September 2026, UTC): nine arms, each timed on
+The original campaign (18-19 September 2026, UTC) records nine configurations: eight ranked arms
+and one unranked reference, each timed on
 the same task (isolate the real roots of a squarefree integer polynomial, with no squarefree
 preprocessing and no refinement): IsaRRI, msolve, anewdsc (ANewDsc, default configuration),
 sage, pari, z3, cgal, libpoly, which are ranked, and anewdsc_i0 (ANewDsc with -i 0), a reference
@@ -37,7 +38,8 @@ AND-Bench      results/and.csv, 295 cases, run at 180 s (at most 2 runs; a case 
                ladder rule is applied again (once an arm times out or errs on a rung of a table,
                the larger rungs of that table are skipped).
   One row per (case, arm), already the minimum over the arm's completed runs. The reference is a
-  Sturm or analytic count; -1 marks a case without one, where any completion counts as done.
+  count used for scoring (independently settled, agreed, or a sole answer as documented in README.md);
+  -1 marks a case without a scored reference, where any completion counts as done.
   wrong:   OK with a count other than a determined reference  -> 2C
   timeout / skipped / error: TIMEOUT / SKIPPED / ERROR        -> 2C
   PAR2 in s; geometric mean in ms.
@@ -49,6 +51,7 @@ spread: for every (case, arm) with at least two completed runs of at least 1 s i
 results/campaign.log, the relative difference between its slowest and fastest run; prints the
 number of such pairs, the median, the 95th percentile (nearest rank) and the maximum.
 """
+import argparse
 import collections
 import csv
 import math
@@ -58,7 +61,6 @@ import statistics
 import sys
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
-ARMS = ["IsaRRI", "msolve", "anewdsc", "anewdsc_i0", "sage", "pari", "z3", "cgal", "libpoly"]
 SESSION_ARMS = ["risolate", "logcf"]        # timed in later sessions; rows in session_<arm>_<suite>
 COUNTS_ONLY = False
 NONISO = set()
@@ -135,7 +137,7 @@ def smt():
     print(f"{'arm':12s} {'done':>5s} {'wrg':>4s} {'tmo':>4s} {'slow':>5s} {'PAR2':>9s} {'geo.mean':>8s}")
     for arm in ranked(res, lambda a: res[a]["par"]):
         r = res[arm]
-        g = math.exp(statistics.fmean(map(math.log, r["vals"])))
+        g = math.exp(statistics.fmean(map(math.log, r["vals"]))) if r["vals"] else float("nan")
         print(f"{arm:12s} {r['done']:5d} {r['mis']:4d} {r['tou']:4d} {r['slow']:5d} "
               f"{r['par'] / n:9.3f} {g:8.3f}")
 
@@ -206,29 +208,43 @@ def spread():
             if m:
                 reps[(m.group(1), m.group(2))].append(float(m.group(3)))
     sp = sorted(max(v) / min(v) - 1 for v in reps.values() if len(v) >= 2 and min(v) >= 1000)
+    if not sp:
+        print("Run-to-run spread: 0 case-arm pairs with at least two completed runs of at least 1 s")
+        return
     p95 = sp[max(0, -(-95 * len(sp) // 100) - 1)]
     print(f"Run-to-run spread (MPSolve-Bench and AND-Bench, runs of at least 1 s): {len(sp)} "
           f"case-arm pairs; median {100 * sp[len(sp) // 2]:.2f}%, 95th percentile "
           f"{100 * p95:.2f}%, maximum {100 * sp[-1]:.2f}%")
 
 
-if __name__ == "__main__":
-    args = sys.argv[1:]
-    and_cap = 150.0
-    if "--counts-only" in args:
-        COUNTS_ONLY = True
-        args.remove("--counts-only")
-    if "--cap" in args:
-        i = args.index("--cap")
-        and_cap = float(args[i + 1])
-        del args[i:i + 2]
+def main(argv=None):
+    global COUNTS_ONLY
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("suites", nargs="*", metavar="SUITE", help="smt, mpsolve, and or spread; default: all three suites")
+    parser.add_argument("--counts-only", action="store_true", help="disable the interval-failure scoring rule")
+    parser.add_argument("--cap", type=float, metavar="SECONDS", help="AND-Bench scoring cap: finite, positive and at most 180 s")
+    options = parser.parse_args(argv)
+    args = options.suites or ["smt", "mpsolve", "and"]
+    if any(s not in {"smt", "mpsolve", "and", "spread"} for s in args):
+        parser.error("suite must be smt, mpsolve, and or spread")
+    if options.cap is not None:
+        if not math.isfinite(options.cap) or not 0 < options.cap <= 180:
+            parser.error("--cap must be finite, positive and at most 180 s")
+        if "and" not in args:
+            parser.error("--cap applies only to AND-Bench; include the 'and' suite")
+    and_cap = options.cap if options.cap is not None else 150.0
+    COUNTS_ONLY = options.counts_only
     SUITES = {"smt": smt,
               "mpsolve": lambda: capped("mpsolve.csv", "MPSolve-Bench", 60.0, 60.0),
               "and": lambda: capped("and.csv", "AND-Bench", and_cap, 180.0),
               "spread": spread}
     for i, s in enumerate(args or ["smt", "mpsolve", "and"]):
         if s not in SUITES:
-            sys.exit(__doc__)
+            parser.error("unknown suite")
         if i:
             print()
         SUITES[s]()
+
+
+if __name__ == "__main__":
+    main()

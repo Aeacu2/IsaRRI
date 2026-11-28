@@ -98,8 +98,10 @@
  *   nfloor  minimum len for attempting power substitution (benchmarks used 22)
  *   hcap    the substitution exponent is gcd(h, hcap) (benchmarks used 32)
  *   dlt     cap on the precision search when mapping windows back (benchmarks used 8)
- * Any non-negative value is safe: before mapping windows back, a run-time guard requires h < 1024,
- * dlt < 1024, a reduced length below 2^20 and every reduced window's exponent below 2^20, and
+ * Subject to obligations 6, 8 and 9, before mapping windows back a run-time guard requires
+ * d = gcd(h, hcap) < 1024,
+ * dlt < 1024, a reduced length below 2^20, non-negative endpoint numerators and every reduced
+ * window's exponent below 2^20, and
  * otherwise hands the input to the deflating solver, so no back-map exponent can overflow.
  *
  * CAPACITY bounds only what is stored: the solver builds both lists in full whatever out_cap is,

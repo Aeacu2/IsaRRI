@@ -24,7 +24,8 @@ extern "C" {
 #endif
 
 /* The tuning parameters of the thesis's measurements. The theorem holds for any values meeting
-   obligations 6, 8 and 9; with HCAP = 32, obligation 8 applies to inputs P(x) = Q(x^d) with even d. */
+   obligations 6, 8 and 9; with HCAP = 32, obligation 8 applies when len >= 10, len >= NFLOOR and
+   d = gcd(h, HCAP) is even and at least 2 (P(x) = Q(x^d)). */
 #define ISARRI_SIMPLE_NFLOOR 22
 #define ISARRI_SIMPLE_HCAP 32
 #define ISARRI_SIMPLE_DLT 8

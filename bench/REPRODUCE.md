@@ -27,10 +27,12 @@ its runs. Parameters `nfloor = 22`, `hcap = 32`, `dlt = 8`. On the measuring mac
 320 roots for `chebyshev320` in about 37 ms; the campaign recorded 41.2 ms with the development
 harness binary. Absolute times depend on the machine.
 
-`bench/example/compare.sh [input]` runs one complete comparison from this repository alone: it
+`bench/example/compare.sh [input]` runs one count-based comparison from this repository alone: it
 builds IsaRRI's timer and PARI's (from the copies in `drivers/`), checks the input's digest, runs
 three repetitions with both arms in alternating order, takes each arm's minimum, checks both counts
-and IsaRRI's windows against a Sturm sequence, and scores the case as MPSolve-Bench does. It needs
+and checks IsaRRI's intervals in a separate invocation against a Sturm sequence. It scores by
+count at the 60 s cap; PARI's intervals are not checked. It rejects missing, ambiguous or mismatched
+manifest entries and accepts one `.txt` polynomial, not an `.apolys` batch. It needs
 clang, GMP and PARI 2.17 with its library.
 
 ## 4. Rerunning the other arms
@@ -86,8 +88,8 @@ Root counts are settled by genuine Sturm sequences (`sturm/sturm_windows.gp`), n
 `polsturm`, which PARI computes with Uspensky's Descartes method. Results:
 `results/sturm_smt.tsv.gz`, `results/sturm_mpsolve.tsv` and `results/sturm_and.tsv` (one row per
 polynomial: input digest, export digest, checker commit, reported counts, Sturm counts, the
-reduction x^k Q(x^d) used, and an explicit status: OK, FAIL, UNCHECKED when the Sturm sequence did
-not finish within the checker's budget, or DUMP_TIMEOUT when collecting the windows did not finish;
+reduction x^k Q(x^d) used, and an explicit status: OK, FAIL, UNCHECKED when the interval check did
+not finish within its budget, or DUMP_TIMEOUT when collecting the windows did not finish;
 the checks ran as parallel shards, merged by `drivers/scripts__b2__merge_shards.py`, and
 `sturm_and.tsv`'s `credited` column is 0 for the one IsaRRI answer returned above the 150 s cap),
 `results/and_disputes.tsv` (the AND-Bench inputs on which the arms disagree, and how each was
@@ -101,3 +103,17 @@ per-polynomial count (every polynomial of every instance, every repetition) with
 that polynomial; `results/smt_per_poly_mismatches.tsv` lists the disagreements (all ANewDsc, all
 inside the instances already scored as wrong). The per-polynomial run records themselves (about
 1 GB) are not included.
+
+
+## Current and historical tools
+
+`sturm/check_one.py` is the corrected standalone utility; `--gmp PREFIX` selects GMP explicitly,
+`--stack-max BYTES` sets GP's maximum stack and `--budget SECONDS` limits each polynomial check.
+The optional `--dump-timeout SECONDS` has no default. Exit zero requires one OK for each input.
+Use canonical comma-separated input or A/degree/coefficient batch records and establish the
+solver's caller obligations first. The utility disables cache reuse.
+
+`tools/isarri-ll-equiv.py <measured.ll> export/isarri.ll NAMES.tsv` is the current equivalence tool.
+The recorded driver copies and competitor interval programs remain historical, with their old
+paths and checking limitations; see [TOOL_CORRECTIONS.md](TOOL_CORRECTIONS.md). PARI's historical
+interval dumps are for its reduced polynomial, not intervals mapped back to the original input.

@@ -22,11 +22,11 @@ reproduced its campaign value.
 | `results/interval_failures.tsv` | per suite and isolator, the inputs on which a Sturm check of the returned intervals fails (the intervals do not isolate the roots), with the number of failing polynomials |
 | `results/ablation_chain.md`, `results/ablation_functional.md` | the ablation study of the thesis (Section 7.6, Appendix D), scored: PAR2 and completions of each build of the chain and of the three functional programs; the rows themselves are not included |
 | `score.py` | recomputes the thesis's three per-suite tables from `results/`, for all ten isolators |
-| `interval_check/` | the check of every competitor's intervals (thesis Section 7.5, Appendix D): `programs/` (verbatim, with the development's paths, like `drivers/`: the dump programs, which make the call each timed harness makes and print the intervals; the converter; the two Sturm checkers, each with `--selftest` on planted outputs; `rerun_strict.sh`; `apply_rule.py`), `dumps/` (every isolator's printed intervals, xz), `results/` (one status line per polynomial, `interval_failures.tsv`, `rule_scores.txt`). An interval passes if, under one end convention, it holds exactly its claimed roots; a root also returned as a point is not counted against an interval that ends at it, and one strictly inside an interval is counted (since 0.1.2) |
+| `interval_check/` | the historical check of competitor interval samples (thesis Section 7.5, Appendix D): `programs/` (verbatim, with the development's paths, like `drivers/`: the dump programs, which make the call each timed harness makes and print the intervals; the converter; the two Sturm checkers, each with `--selftest` on planted outputs; `rerun_strict.sh`; `apply_rule.py`), `dumps/` (every isolator's printed intervals, xz), `results/` (status lines for nonempty outputs, including undecided checks; `interval_failures.tsv`, `rule_scores.txt`). An interval passes if, under one end convention, it holds exactly its claimed roots; a root also returned as a point is not counted against an interval that ends at it, and one strictly inside an interval is counted (since 0.1.2) |
 | `results/heldout/` | the SMT held-out suite: the per-run rows of the nine campaign arms, RisolateR and logcf |
 | `results/ccluster.csv`, `results/ccluster_logcf.csv`, `results/logcfbench.csv` | the Ccluster suite (nine arms, then logcf's session) and logcf's own benchmark set: one row per (case, arm) |
 | `results/ablation/` | the per-case rows of every build of the ablation chain and of the functional rows, with the build digests |
-| `sturm/` | the Sturm-sequence checker (`sturm_windows.gp`, `window_dump.c`) and `check_one.py`, which checks IsaRRI's windows on any input |
+| `sturm/` | the Sturm-sequence checker (`sturm_windows.gp`, `window_dump.c`) and `check_one.py`, which checks IsaRRI's intervals on canonical inputs satisfying its caller obligations |
 | `inputs/` | the case tables of the three suites, the digests of every input file, and `inputs_smt_heldout_mpsolve.tar.xz` (the inputs of SMT-Bench, the held-out suite and MPSolve-Bench; those of AND-Bench, the Ccluster suite and logcf's set are the release asset `isarri-bench-inputs.tar.gz`) |
 | `drivers/` | verbatim copies of the programs that produced the data |
 | `example/` | one benchmark case end to end against the public export (`example/run.sh`) |
@@ -50,7 +50,7 @@ also needs clang, GMP and PARI/GP (for exact integer arithmetic only) and an inp
 
 | suite | inputs |
 |---|---|
-| **SMT-Bench** | 326 instances of the SMT-LIB 2025 library (non-incremental). 812 instances of five logics with nonlinear arithmetic (QF_NIA, QF_NRA, NRA, AUFNIRA, QF_FP) were sampled by family (a family of at most 50 instances in full; from a family of N > 50 instances, √N of them, at least 10 and at most 100), and Z3 4.17.0, instrumented, was run on each with a 30 s limit. The suite consists of the 326 instances, from the first four logics, on which Z3's nonlinear engine called its root isolator. For each, the input is the set of distinct univariate polynomials that the engine passed to that isolator (`sqf_isolate_roots`): 341 282 polynomials in all, 325 663 distinct across the suite, 99.91% of degree at most 8. |
+| **SMT-Bench** | 326 instances of the SMT-LIB 2025 library (non-incremental). 812 instances of four logics with nonlinear arithmetic (QF_NIA, QF_NRA, NRA, AUFNIRA) and one floating-point logic (QF_FP) were sampled by family (a family of at most 50 instances in full; from a family of N > 50 instances, √N of them, at least 10 and at most 100), and Z3 4.17.0, instrumented, was run on each with a 30 s limit. The suite consists of the 326 instances, from the first four logics, on which Z3's nonlinear engine called its root isolator. For each, the input is the set of distinct univariate polynomials that the engine passed to that isolator (`sqf_isolate_roots`): 341 282 polynomials in all, 325 663 distinct across the suite, 99.91% of degree at most 8. |
 | **MPSolve-Bench** | the 131 of the 166 test polynomials distributed with MPSolve 3.2.1 whose coefficients are real: integer (101), rational (22) or exact decimal (8). Rational and decimal coefficients are converted exactly to integers by clearing denominators. The 35 polynomials with complex coefficients are excluded. The 10 inputs with repeated roots are replaced by their squarefree parts. |
 | **AND-Bench** | 295 polynomials regenerated from the benchmark tables of ANewDsc (Kobel, Rouillier and Sagraloff, ISSAC 2016, and the tables on its web page): 19 tables of 16 families, each table a ladder of rungs of increasing degree or coefficient size. The tables give parameters and timings but not the polynomials, so each polynomial is generated from its row's construction, with the exact degree and a coefficient size within two bits of the stated one. The random families are therefore new draws, not the authors' instances. |
 
@@ -61,9 +61,8 @@ with `gcd(P mod p, P' mod p) = 1`, which implies that `P` is squarefree over the
 `sturm/sturm_windows.gp` in exact integer arithmetic (pseudo-remainders) (not by PARI's `polsturm`, which PARI
 computes with Uspensky's Descartes method). On SMT-Bench and MPSolve-Bench every polynomial is
 Sturm-counted: on SMT-Bench, where the scored reference is Z3's count summed over an instance, the
-Sturm counts give the same total on all 326 instances, and every arm's count for every polynomial,
-in every repetition, was compared with its Sturm count (`results/smt_per_poly_check.tsv`), so no
-two errors can cancel inside an instance total; on MPSolve-Bench the Sturm count equals the scored
+Sturm counts give the same total on all 326 instances, and the recorded per-polynomial counts of the campaign arms were compared in every repetition
+with their Sturm counts (`results/smt_per_poly_check.tsv`); on MPSolve-Bench the Sturm count equals the scored
 count on all 131 polynomials. AND-Bench reaches degrees where a Sturm sequence is often out of
 reach. Every count on which the arms disagree is settled (13 inputs; `results/and_disputes.tsv`): by
 a Sturm sequence, by the theorem that the Chebyshev, Hermite and Legendre polynomials of degree n
@@ -73,14 +72,18 @@ AND-Bench answers (208 within the cap and one above it); the other 48 exceeded t
 budget and are recorded as UNCHECKED (`results/sturm_and.tsv`). On 223 inputs at least two tools agree, on 40
 only ANewDsc returns a count (credited unchecked), and on 19 no arm does
 (`results/and_reference_status.tsv`). These are the classes of the campaign's arms. With RisolateR's counts added, as in the thesis's
-Table 7.3, 245 inputs are agreed, 22 have one tool and 15 have none. The case tables' `oracle` column is the count used for
-scoring: on a settled input it equals the settled count; elsewhere it equals the count every tool
-that answered returned, or is `-1` (26 inputs), where any count is credited.
+Table D.2, 245 inputs are agreed, 22 have one tool and 15 have none. These later agreement classes
+are distinct from the historical scoring field in `results/and.csv`: its `oracle` is `-1` on 26
+inputs, where any completed count is credited. Among those 26, the later reference-status table
+records 13 agreed cases, six with one tool and seven with none. The input JSON represents the same
+26 pending entries with the string `PENDING`, rather than numeric `-1`. Nonnegative scoring counts
+include independently settled or previously agreed counts; agreement does not certify a count.
 
 ## The task and the arms
 
-Every arm does the same work inside its timed region: isolate the real roots of a squarefree
-integer polynomial, with no squarefree preprocessing and no refinement of the intervals. Reading
+The common task is isolation of a squarefree integer polynomial without squarefree preprocessing
+or subsequent interval refinement. PARI returns intervals in the reduced variable after its power
+substitution and does not map them back; IsaRRI includes its back-map in the timed call. Reading
 the input, starting a process and printing the output are outside the timed region.
 
 | arm | tool and entry point |
@@ -156,8 +159,7 @@ Each (case, arm) pair is one cell, and every cell is one of:
 **PAR2** is the mean charge over all cases of the suite. It is a mean of times and so is dominated
 by the hardest cases. The **geometric mean** of an arm's recorded times over the cases it
 completes is published beside it; it weighs every case equally, but each arm's is taken over its
-own completed cases. The thesis also reports, for pairs of arms, the geometric mean of the
-per-case time ratio over the cases both complete. PAR2 and the geometric mean can rank arms
+own completed cases. Optional paired geometric-mean diagnostics are printed by this script; the thesis does not report them. PAR2 and the geometric mean can rank arms
 differently.
 
 On SMT-Bench a cell's time is the sum over the instance's polynomials, and "slow" is a separate
@@ -226,9 +228,10 @@ isolation calls Z3 made), `ndistinct` (distinct polynomials), `max_deg`, `tot_de
 (the widest coefficient, in decimal digits) and `top_multiplicity` (how often the most frequent
 polynomial was isolated).
 
-The input files themselves (755 files, 198 MB, 95 MB compressed) are distributed as the release
-archive `isarri-bench-inputs.tar.gz` (SHA-256 `b78edf63a92018b7ab52fc57a9948fd2c5cc970eb3b448875fc53722ba5ee1ad`),
-which unpacks to the paths in `MANIFEST.tsv`. Each MPSolve-Bench and AND-Bench file holds the
+The release asset `isarri-bench-inputs.tar.gz` supplies the six input sets at the paths in
+`MANIFEST.tsv`. The separate `inputs_smt_heldout_mpsolve.tar.xz` in this snapshot supplies the
+SMT-Bench, held-out and MPSolve polynomial files. Use the per-file manifest digests rather than
+the obsolete size and digest of an earlier three-suite tarball. Each MPSolve-Bench and AND-Bench file holds the
 integer coefficients, comma-separated, constant term first; each SMT-Bench file
 (`<instance>.apolys`) holds one polynomial per line as `A<TAB><degree><TAB><c0>,<c1>,…`.
 
@@ -269,3 +272,14 @@ and of SMT-Bench (`benchmark_results__smt_bench__smt_bench_extract.py`), and the
 campaign (`scripts__thesis-campaign-audit.sh`). `…PROVENANCE.txt` records the digests of every
 binary and script at the launch. The development repository is not public, so the drivers
 document how the data were produced rather than forming a runnable harness on their own.
+
+
+## Corrected utilities and supplementary metadata
+
+See [TOOL_CORRECTIONS.md](TOOL_CORRECTIONS.md) for current versus historical tools, completion and
+resource limits, empty-output evidence, the original generator's non-monic family members, and
+metadata scope. `inputs/` also contains the held-out manifests, Ccluster and logcf case tables,
+`ccluster_cases_ladder.json` (band/table fields), `ccluster_gerschgorin_counts.tsv`, and
+`logcfbench_manifest.tsv` (all 112 names and their shared-input mappings). A missing old interval
+status is not a successful check. `check_one.py` uses no cache and fails on incomplete output;
+it does not establish the solver's mathematical preconditions.

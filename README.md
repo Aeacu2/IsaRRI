@@ -8,13 +8,18 @@ This repository is the supplement to the MScR thesis *Efficient Verified Real Ro
 Isabelle-LLVM* (Aeacus Sheng, University of Edinburgh, 2026). The thesis explains the algorithms, the proofs and the measurements; this repository
 lets a reader check them.
 
+This release retains the proof sources, measured LLVM, runtime and results of version 0.1.2,
+with corrections to the supporting utilities, convenience wrapper and documentation.
+See [the release notes](CHANGELOG.md) and [the correction and provenance notes](bench/TOOL_CORRECTIONS.md).
+Earlier published versions remain available unchanged.
+
 | | where |
 |---|---|
 | the exported C function `isarri` | `export/isarri.ll` (LLVM IR), `export/isarri.h` (generated header) |
 | the caller contract: every obligation, and whether the code checks it | `export/isarri_contract.h` |
 | the theorem about the exported function, `isarri_correct` | `thys/proofs/Isarri/Isarri_Correct.thy` |
 | `dsc` and `newdsc` proven to be root isolations (`dsc_complete_strong`, `newdsc_isolation`) | `thys/proofs/Lowdeg_Strong/Lowdeg_Isolation_Strong.thy`, `thys/proofs/NewDsc_Strong/NewDsc_Isolation_Strong.thy` |
-| the trust audit (fails the build on an oracle in any fact of the development, or on an unexpected axiom) | `thys/proofs/Isarri/Isarri_Audit.thy` |
+| the trust audit (checks oracle dependencies of registered IsaRRI facts and rejects unexpected axioms) | `thys/proofs/Isarri/Isarri_Audit.thy` |
 | an unverified convenience layer: memory set-up, original coordinates, sorted output, thread-safe | `wrapper/isarri_simple.h` |
 | the benchmark results, scoring script and correctness checks | `bench/` (`bench/README.md`, `bench/REPRODUCE.md`) |
 | build instructions | `BUILD.md` |
@@ -144,9 +149,11 @@ theory and the IR) only records which path produced the output; the theorem says
 **Not thread-safe.** The runtime allocator keeps unlocked free lists, so no two calls may run at
 once, even on disjoint buffers; `wrapper/isarri_simple.c` serialises its calls with a mutex.
 
-**Any tuning-parameter value is safe.** Before mapping windows back through the substitution, a
-run-time guard requires `h < 1024`, `dlt < 1024`, a reduced length below 2^20 and every reduced
-window's exponent below 2^20, and otherwise hands the input to the deflating solver.
+**Back-map word bounds.** Subject to the caller obligations above, the parameters are non-negative
+signed 64-bit values. Before mapping intervals back, a run-time guard requires the selected
+`d = gcd(h,hcap) < 1024`, `dlt < 1024`, a reduced length below 2^20, non-negative endpoint
+numerators and each reduced interval's exponent below 2^20. Otherwise the general loop runs.
+This guard does not establish H1 or the conditional reduced-polynomial obligation.
 
 ### Scope
 
@@ -188,7 +195,8 @@ including every input on which IsaRRI returned an answer; the other 47 are undec
 rejects `sorry`. `thys/proofs/Isarri/Isarri_Audit.thy` imports every theory of the four sessions and
 fails the build unless two checks pass:
 
-- **no oracle**: none of the 11 538 facts proved in the supplement's theories depends on any oracle,
+- **no oracle**: none of the 11 538 globally registered facts originating in the supplement's
+  `IsaRRI`-named theories depends on any oracle,
   whether `skip_proof` (from `sorry`), the code generator's evaluation oracle (from `eval`) or another,
   with one exception that is not a proof of this development: for the record type that models a GMP
   integer, Isabelle's Quickcheck (as for every datatype and record) states its test-data generator
@@ -203,10 +211,16 @@ Separately, neither `thys/` nor `vendor/` contains an `axiomatization` command
 
 **Upstream proof gaps.** The vendored Isabelle-LLVM tree contains two upstream theories with
 `sorry` (`Similar.thy`, `IEEE_Fp_Add.thy`); no session built here loads them, and the audit
-establishes that the headline theorems do not depend on them. Six upstream theories that are loaded
-(`Frame_Infer`, `LLVM_Integer`, `LLVM_Shallow_RS`, `Monadify`, `NEMonad` and `Proto_IICF_EOArray`,
-the last of which `Dsc_Impl_Setup` imports directly) contain `oops`, an abandoned proof attempt that
-registers no theorem.
+establishes that the headline theorems do not depend on them. Active `oops` commands occur in
+`Frame_Infer`, `LLVM_Integer` and the imported `LLVM_Examples`; other occurrences are inside comments.
+An abandoned `oops` proof registers no theorem.
+
+The imported `Isabelle_LLVM` and `Examples` sessions also use `eval` for auxiliary identities and
+demonstrations. Their facts are outside the audit's `IsaRRI` namespace filter. The oracle check
+follows the transitive dependencies of the registered IsaRRI facts, including `isarri_correct`;
+it does not enumerate every unused local proof step. In particular, an unused local `by eval+`
+ground fact remains in `Bisection_Refine`, without an oracle dependency in the headline theorem.
+
 
 **Trusted components.** Beyond the Isabelle kernel, the correctness of the running code rests on:
 
@@ -222,12 +236,12 @@ registers no theorem.
 The thesis compares IsaRRI with nine unverified isolators (msolve, ANewDsc, Sage, PARI, Z3, CGAL,
 libpoly, RisolateR and logcf) on three suites derived from third-party sources, every arm on the same task:
 isolating an already squarefree polynomial without refining the windows. PAR2 at each suite's
-scoring cap, all cases counted; the full tables and the per-case ratios are in Chapter 7.
+scoring cap, all cases counted; the full tables are in Chapter 7.
 `bench/score.py` recomputes the three per-suite tables for all ten isolators and ANewDsc's unranked
 reference configuration. RisolateR and logcf were timed in separate sessions next to IsaRRI, and
 their session records are in `bench/results/` (since release v0.1.1). A wrong answer is a wrong root
 count or a set of intervals that a Sturm check showed not to isolate the roots
-(`bench/interval_check/`: the programs, every isolator's printed intervals and the per-polynomial
+(`bench/interval_check/`: historical programs, printed interval samples and their recorded check
 results; since 0.1.2 a root returned as a point counts against an interval that contains it strictly,
 which charges PARI on 20 inputs). The records of the held-out SMT-LIB sample and of the ablation study
 are in `bench/results/heldout/` and `bench/results/ablation/`; the inputs of all six input sets are the
@@ -246,11 +260,11 @@ MPSolve-Bench, msolve is faster on 98 of the 131 polynomials. The SMT-Bench time
 that the caller supplies the output arrays (`bench/alloc_ab/`).
 
 **Correctness of the answers.** Every count IsaRRI returned agrees with every available reference.
-Root counts are settled by genuine Sturm sequences in exact integer arithmetic
-(`bench/sturm/`), never by agreement among tools. Every window IsaRRI returned was checked with a
-Sturm sequence on all SMT-Bench and MPSolve-Bench inputs and on 161 of its 209 AND-Bench answers;
-none failed, and the other 48 are recorded as unchecked because the Sturm sequence exceeded its
-900 s budget. The records are in `bench/results/`.
+Independent reference counts are established by genuine Sturm sequences, analytic arguments or
+exact certificates. Where no count is independently settled on AND-Bench, scoring uses agreement
+or a sole answer as explained in `bench/README.md`; that convention does not certify a count. Interval checking passed on all SMT-Bench and MPSolve-Bench inputs and on 161 of its 209
+AND-Bench answers (160 of 208 credited completions); none failed, and the other 48 are recorded
+as unchecked because the complete interval check exceeded its 900 s budget. The records are in `bench/results/`.
 
 ## Repository layout
 
